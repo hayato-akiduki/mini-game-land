@@ -22,9 +22,13 @@ games.reaction = function(el) {
     if (round >= maxRound) {
       const avg = Math.round(results.reduce((a,b)=>a+b,0)/results.length);
       const score = Math.max(10, Math.round(3000/avg * 50));
-      recordWin('reaction', score);
+      state = 'finished';
+      const details = `<p>平均 <strong>${avg}ms</strong> ／ 最速 <strong>${Math.min(...results)}ms</strong></p>
+        <p>1〜5回目：${results.map(ms => ms + 'ms').join(' / ')}</p>`;
+      if (resultSession?.gameId === 'reaction') resultSession.detailHtml = details;
+      const xp = recordWin('reaction', score);
       el.innerHTML = `<div class="game-header"><h2>⚡ 結果</h2></div>
-        <div class="result-box"><div class="result-score">${avg}ms</div><p>平均反応速度</p><div class="xp-gain">+${score} XP</div>
+        <div class="result-box">${details}<div class="xp-gain">+${xp} XP</div>
         <button class="btn mt" onclick="startGame('reaction')">もう一度</button></div>`;
       return;
     }
@@ -32,15 +36,32 @@ games.reaction = function(el) {
     timer = gameDelay(() => { state = 'go'; t0 = Date.now(); render('今！', 'go'); }, 1500 + Math.random()*2500);
   }
   function click() {
-    if (state === 'idle') { round = 0; results = []; next(); }
-    else if (state === 'wait') { clearTimeout(timer);gameTimeouts.delete(timer);render('フライング！', 'wait');gameDelay(next,800); }
+    if (state === 'idle') { next(); }
+    else if (state === 'wait') {
+      state = 'feedback';
+      clearTimeout(timer);
+      gameTimeouts.delete(timer);
+      render('フライング！', 'wait');
+      gameDelay(next,800);
+    }
     else if (state === 'go') {
       const ms = Date.now()-t0; results.push(ms); round++;
-      state = 'idle'; render(`${ms}ms！`, ''); gameDelay(next,800);
+      state = 'feedback'; render(`${ms}ms！`, ''); gameDelay(next,800);
     }
   }
   // Space/Enter anywhere counts as a tap, so keyboard players react as fast as mouse players.
   onGameKey((key,e)=>{if(key!==' '&&key!=='Enter')return false;if(!e.repeat&&document.getElementById('reaction-area'))click();return true;});
-  if(typeof setGamePause==='function')setGamePause(el,{pause(){if((state==='idle'&&round===0&&!results.length)||!document.getElementById('reaction-area'))return false;clearGameTimeouts();state='idle';render('一時停止中','');return true;},resume(){next();}});
+  if(typeof setGamePause==='function')setGamePause(el,{
+    pause(){
+      if (!['wait','go','feedback'].includes(state)) return false;
+      clearGameTimeouts();
+      state = 'paused';
+      render('一時停止中','');
+      return true;
+    },
+    resume(){
+      if (state === 'paused') next();
+    }
+  });
   render('クリック・タップ・Spaceでスタート', '');
 };
