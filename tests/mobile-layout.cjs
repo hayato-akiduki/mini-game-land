@@ -14,7 +14,6 @@ assert.match(html,/#game-screen \.flex-center \{ flex-wrap:wrap; \}/);
 assert.match(html,/\.sticky-action, \.sticky-actions \{ position:sticky;/);
 assert.match(html,/id="slot-spin-btn" class="btn btn-warn sticky-action"/);
 assert.match(html,/id="rl-spin-btn" class="btn btn-warn sticky-action"/);
-assert.match(html,/class="pachi-actions sticky-actions"/);
 assert.match(html,/class="tet-btns"[\s\S]*?data-repeat onclick="tetMove\(-1\)"/);
 assert.match(html,/data-repeat="170" data-move="0,-1"/);
 assert.match(html,/document\.addEventListener\('pointerdown',e=>\{\s*const button=e\.target instanceof Element&&e\.target\.closest\('\[data-repeat\]'\)/);

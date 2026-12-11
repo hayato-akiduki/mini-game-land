@@ -107,5 +107,5 @@ const idle=runner(),prior=awards.length;
 idle.nodes['#gate-canvas'].onpointerdown({button:0,pointerId:1,clientX:320,preventDefault(){}});assert.equal(idle.nodes['#gate-right']['aria-pressed'],'true');
 idle.nodes['#gate-canvas'].onpointercancel();idle.nodes['#gate-canvas'].onpointermove({pointerId:1,clientX:30});assert.equal(idle.nodes['#gate-right']['aria-pressed'],'true');
 idle.nodes['#gate-start'].onclick();idle._cleanup();scheduled(50000);assert.equal(awards.length,prior);assert.ok(cancelled);
-for(const id of ['pinpull','gaterunner'])assert.ok(fs.readFileSync('dist/server/index.js','utf8').includes(`'${id}'`));
+['pinpull','gaterunner'].forEach(id=>assert.ok(fs.readFileSync('dist/server/games.js','utf8').includes(id+': '),id+' has a server score cap'));
 console.log('PASS: all five pin stages solvable, hazards/cooling/conservation, undo/retry/hints, animation locking, one-time rewards; runner arithmetic, safe routes, full win/loss races, pointer cancellation and navigation cleanup');

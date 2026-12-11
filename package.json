@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node tests/run-all.mjs",
     "test:security": "node tests/security.mjs",
-    "build": "node --check dist/server/index.js",
+    "build": "node --check dist/server/index.js && node --check dist/server/games.js && node --check dist/server/security.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "deploy:check": "wrangler deploy --dry-run",

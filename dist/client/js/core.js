@@ -437,22 +437,66 @@ async function onlinePost(path,body){
   const send=()=>fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let response=await send();
   if(response.status===401){onlineSessionPromise=null;await ensureOnlineSession();response=await send();}
-  if(!response.ok)throw new Error(response.status===429?'送信が多いため、1分ほど待ってください':'送信できませんでした');
+  if(!response.ok){const error=new Error(response.status===429?'送信が多いため、1分ほど待ってください':'送信できませんでした');error.status=response.status;throw error;}
   return response;
 }
 async function syncOnlineProfile(){
   if(!saveData.profile.onboardingComplete)return;
   try{await onlinePost('/api/profile',buildProfileSubmission());}catch(error){showToast('プロフィールをオンラインに反映できませんでした','#ff6b6b');}
 }
-async function submitOnlineScore(entry){
-  try{
-    const response=await onlinePost('/api/scores',buildScoreSubmission(entry));
-    if(!response.ok)throw new Error('送信できませんでした');
-    if(rankingMode!=='game'||entry.gameId===rankingGame)renderLocalRanking(rankingGame);
-  }catch(error){
-    showToast('オンライン順位への送信を後で再試行してください','#ff6b6b');
-  }
+// Online scores. Each round gets a one-use play token from the server when it starts; the
+// result is queued with that token, then sent. Entries that fail for a passing reason
+// (offline, rate limited, server error) stay queued in localStorage and are retried later;
+// entries the server rejects (used or expired token, invalid data) are dropped.
+const SCORE_QUEUE_KEY='minigameland_score_queue',SCORE_QUEUE_MAX=50,SCORE_RETRY_MS=60000;
+const playTokens={};
+function requestPlayToken(gameId){
+  return playTokens[gameId]=onlinePost('/api/play',{gameId}).then(r=>r.json()).then(j=>j.playId||null).catch(()=>null);
 }
+// Hands out the token for the round that just ended and fetches a fresh one, so a retry or
+// next spin on the same screen has its own token.
+function takePlayToken(gameId){
+  const token=playTokens[gameId]||Promise.resolve(null);
+  requestPlayToken(gameId);
+  return token;
+}
+function loadScoreQueue(){
+  try{const queue=JSON.parse(localStorage.getItem(SCORE_QUEUE_KEY)||'[]');return Array.isArray(queue)?queue.filter(item=>item&&typeof item.playId==='string'):[];}catch(e){return [];}
+}
+function saveScoreQueue(queue){
+  try{if(queue.length)localStorage.setItem(SCORE_QUEUE_KEY,JSON.stringify(queue.slice(-SCORE_QUEUE_MAX)));else localStorage.removeItem(SCORE_QUEUE_KEY);}catch(e){}
+}
+function dropQueuedScore(playId){saveScoreQueue(loadScoreQueue().filter(item=>item.playId!==playId));}
+function isRetryableSubmitError(error){return !error.status||error.status===401||error.status===429||error.status>=500;}
+async function submitOnlineScore(entry){
+  const playId=await takePlayToken(entry.gameId);
+  if(!playId){showToast('オンラインに接続できなかったため、この結果は順位に送信されません','#ff6b6b');return;}
+  saveScoreQueue([...loadScoreQueue(),{...buildScoreSubmission(entry),playId}]);
+  return flushScoreQueue(true);
+}
+let scoreFlush=null,scoreRetryTimer=0;
+function flushScoreQueue(notify=false){
+  if(scoreFlush)return scoreFlush.then(()=>loadScoreQueue().length&&!scoreRetryTimer?flushScoreQueue(notify):undefined);
+  clearTimeout(scoreRetryTimer);scoreRetryTimer=0;
+  scoreFlush=(async()=>{
+    const sentGames=new Set();
+    for(let item;(item=loadScoreQueue()[0]);){
+      try{
+        // Profile fields are sent as they are now, so an old queued round cannot roll them back.
+        await onlinePost('/api/scores',{...item,...buildProfileSubmission()});
+        sentGames.add(item.gameId);dropQueuedScore(item.playId);
+      }catch(error){
+        if(!isRetryableSubmitError(error)){dropQueuedScore(item.playId);continue;}
+        scoreRetryTimer=setTimeout(()=>{scoreRetryTimer=0;flushScoreQueue();},SCORE_RETRY_MS);
+        if(notify)showToast('オンライン順位に送信できませんでした。自動で再試行します','#ff6b6b');
+        break;
+      }
+    }
+    if(sentGames.size&&(rankingMode!=='game'||sentGames.has(rankingGame)))renderLocalRanking(rankingGame);
+  })().finally(()=>{scoreFlush=null;});
+  return scoreFlush;
+}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('online',()=>flushScoreQueue());
 function startRandomChallenge(){
   const pool=GAME_DEFS.filter(g=>!['blackjack','roulette','slot'].includes(g.id)),g=pool[Math.floor(Math.random()*pool.length)],hs=saveData.highscores[g.id]||0;
   const scoreMode=hs>0&&Math.random()<.55;saveData.activeChallenge={id:`challenge-${Date.now()}`,gameId:g.id,type:scoreMode?'score':'win',target:scoreMode?Math.max(10,Math.round(hs*.75)):0,reward:120,completed:false};persistSave();startGame(g.id);
@@ -897,7 +941,7 @@ function addXP(baseXp) {
 
 // 賭けゲームは入出金をそのまま反映し、通常ゲームはスコアを一定範囲の報酬へ換算する。
 // これによりゲームごとのスコア桁数が違っても、ショップ・ガチャの経済が崩れにくくなる。
-const DIRECT_POINT_GAMES = new Set(['blackjack','roulette','slot','pachinko']);
+const DIRECT_POINT_GAMES = new Set(['blackjack','roulette','slot']);
 
 // 長さや難しさが異なるゲームを、1プレイあたりおおむね同じ価値にそろえる。
 const GAME_REWARD_BALANCE = {
@@ -921,9 +965,9 @@ function gamePointReward(score, won=false, gameId='') {
   return Math.min(25,Math.round((5+Math.sqrt(raw)*.35)*Math.min(1,balance.mult)));
 }
 
-// Lifetime points earned (never decreases when spending). Slot and pachinko take the bet up front,
+// Lifetime points earned (never decreases when spending). Slot takes the bet up front,
 // so only the part of a payout above the outstanding stake counts.
-const casinoStake={slot:0,pachinko:0};
+const casinoStake={slot:0};
 function trackEarned(n){saveData.pointsEarned=Math.max(0,Math.floor(Number(saveData.pointsEarned)||0))+Math.max(0,Math.round(Number(n)||0));}
 function trackCasinoBet(gameId,bet){casinoStake[gameId]=(casinoStake[gameId]||0)+Math.max(0,Number(bet)||0);}
 function addScore(n, gameId, won=false) {
@@ -950,7 +994,6 @@ function presentGameResult(gameId,score,won,forceFinal=false,headingOverride='')
   clearTimeout(resultTimer);
   const betting=DIRECT_POINT_GAMES.has(gameId);
   if(betting&&!forceFinal){
-    if(gameId==='pachinko')return;
     const roundNet=saveData.totalScore-session.wallet;
     session.wallet=saveData.totalScore;
     resultTimer=gameDelay(()=>showCasinoRoundActions(gameId,roundNet),0);
@@ -1157,7 +1200,7 @@ function goHome() {
   cancelAnimationFrame(runnerRAF);
   cancelAnimationFrame(rouletteRAF);
   cancelAnimationFrame(shootRAF);
-  // パチンコ・スロットのcleanup
+  // ゲームごとのcleanup
   const gs2 = document.getElementById('game-screen');
   if (gs2._cleanup)      { gs2._cleanup();      gs2._cleanup      = null; }
   if (gs2._slotCleanup) { gs2._slotCleanup(); gs2._slotCleanup = null; }
@@ -1188,13 +1231,13 @@ function startGame(name) {
   cancelAnimationFrame(rouletteRAF);
   cancelAnimationFrame(shootRAF);
   const gs = document.getElementById('game-screen');
-  // パチンコ・スロットのcleanup
+  // ゲームごとのcleanup
   if (gs._cleanup)      { gs._cleanup();      gs._cleanup      = null; }
   if (gs._slotCleanup) { gs._slotCleanup(); gs._slotCleanup = null; }
   if (gs._aimCleanup)  { gs._aimCleanup();  gs._aimCleanup  = null; }
   gs.innerHTML = '';gs._quit=null;
   gs.dataset.game = name;
-  activeGameId=name;activeGameStartedAt=Date.now();
+  activeGameId=name;activeGameStartedAt=Date.now();requestPlayToken(name);
   trackGameStart(name);
   games[name](gs);updateQuitBar();
   const ch=saveData.activeChallenge;

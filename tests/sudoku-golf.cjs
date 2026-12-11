@@ -39,7 +39,7 @@ for(let i=0;i<holes.length;i++){
   }
   assert.ok(b.sunk,`Hole ${i+1} is completable`);
 }
-assert.ok(fs.readFileSync('dist/server/index.js','utf8').includes("'sudoku','minigolf'"));
+['sudoku','minigolf'].forEach(id=>assert.ok(fs.readFileSync('dist/server/games.js','utf8').includes(id+': '),id+' has a server score cap'));
 // Exercise the game controller as well as physics: drag cancellation, stage buttons,
 // a single terminal award, and cancellation when leaving the game.
 let scheduled=null,cancelled=false;

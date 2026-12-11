@@ -100,6 +100,24 @@
 
 <!-- HOME -->
 <div id="home">
+  <div class="home-view-bar" role="tablist" aria-label="ホームの表示" onkeydown="handleHomeTabKey(event)">
+    <button id="home-tab-simple" role="tab" aria-selected="true" aria-controls="home-simple" data-home-view="simple" onclick="setHomeView('simple')">おすすめ</button>
+    <button id="home-tab-all" role="tab" aria-selected="false" aria-controls="library-page" tabindex="-1" data-home-view="all" onclick="setHomeView('all')">ゲームを探す</button>
+    <button id="home-tab-random" role="tab" aria-selected="false" aria-controls="home-random" tabindex="-1" data-home-view="random" onclick="setHomeView('random')">おまかせ</button>
+  </div>
+  <div id="home-simple" role="tabpanel" aria-labelledby="home-tab-simple">
+    <section aria-labelledby="recent-games-title">
+      <h2 class="home-section-title" id="recent-games-title">まずはこの4本</h2>
+      <div class="games-grid" id="recent-games-grid"></div>
+    </section>
+    <section aria-labelledby="favorite-games-title">
+      <div class="home-section-head">
+        <h2 class="home-section-title" id="favorite-games-title">お気に入り</h2>
+        <button class="filter-chip" onclick="openGameLibrary(true)" aria-label="お気に入りをすべて見る">すべて見る →</button>
+      </div>
+      <div class="games-grid" id="favorite-games-grid"></div>
+    </section>
+    <div id="home-daily-widget" class="home-daily-widget"></div>
   <div class="home-banner">
     <div class="lv-badge"><span class="lv-num" id="lv-num">1</span><span class="lv-label">LEVEL</span></div>
     <div class="lv-info">
@@ -112,15 +130,6 @@
       <div class="stat-card"><div class="s-val" id="stat-total">0</div><div class="s-label">総得点</div></div>
     </div>
   </div>
-  <div class="home-view-bar" role="tablist" aria-label="ホームの表示" onkeydown="handleHomeTabKey(event)">
-    <button id="home-tab-simple" role="tab" aria-selected="true" aria-controls="home-simple" data-home-view="simple" onclick="setHomeView('simple')">簡易型</button>
-    <button id="home-tab-all" role="tab" aria-selected="false" aria-controls="library-page" tabindex="-1" data-home-view="all" onclick="setHomeView('all')">すべてのゲーム</button>
-    <button id="home-tab-random" role="tab" aria-selected="false" aria-controls="home-random" tabindex="-1" data-home-view="random" onclick="setHomeView('random')">ランダムで遊ぶ</button>
-  </div>
-  <div id="home-simple" role="tabpanel" aria-labelledby="home-tab-simple">
-  <div id="home-daily-widget" class="home-daily-widget"></div>
-  <section aria-labelledby="recent-games-title"><h2 id="recent-games-title" style="font-size:20px;margin-bottom:14px">まずはこの4本</h2><div class="games-grid" id="recent-games-grid"></div></section>
-  <section aria-labelledby="favorite-games-title" style="margin-top:28px"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px"><h2 id="favorite-games-title" style="font-size:20px">★ お気に入り</h2><button class="filter-chip" onclick="openGameLibrary(true)">お気に入りをすべて見る</button></div><div class="games-grid" id="favorite-games-grid"></div></section>
   </div>
 <section id="library-page" class="home-view-panel" role="tabpanel" aria-labelledby="home-tab-all" hidden>
   <h2 class="home-view-title">すべてのゲーム</h2>
@@ -246,7 +255,6 @@
 <script src="/js/games/minesweeper.js"></script>
 <script src="/js/games/shooting.js"></script>
 <script src="/js/games/slot.js"></script>
-<script src="/js/games/pachinko.js"></script>
 <script src="/js/games/pinball.js"></script>
 <script src="/js/games/snake.js"></script>
 <script src="/js/games/aimtrainer.js"></script>

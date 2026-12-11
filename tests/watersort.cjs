@@ -37,5 +37,5 @@ for(const [i,stage] of stages.entries()){
   assert.ok(Object.values(counts).every(n=>n===4));
   assert.ok(solve(stage),`Stage ${i+1} is solvable`);
 }
-assert.ok(fs.readFileSync('dist/server/index.js','utf8').includes("'watersort'"));
+['watersort'].forEach(id=>assert.ok(fs.readFileSync('dist/server/games.js','utf8').includes(id+': '),id+' has a server score cap'));
 console.log('Water Sort: legal moves, immutability, victory, all stage solutions and script syntax passed.');

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-game-land-v37';
+const CACHE_NAME = 'mini-game-land-v38';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -26,7 +26,6 @@ const APP_SHELL = [
   '/js/games/minesweeper.js',
   '/js/games/shooting.js',
   '/js/games/slot.js',
-  '/js/games/pachinko.js',
   '/js/games/pinball.js',
   '/js/games/snake.js',
   '/js/games/aimtrainer.js',

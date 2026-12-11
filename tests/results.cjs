@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=require('./client-html.cjs')();
 const claim=html.match(/function claimTerminalResult\([^]*?\n}/)[0];
-const ctx={DIRECT_POINT_GAMES:new Set(['blackjack','roulette','slot','pachinko']),resultSession:null};
+const ctx={DIRECT_POINT_GAMES:new Set(['blackjack','roulette','slot']),resultSession:null};
 vm.createContext(ctx);vm.runInContext(claim,ctx);
 ctx.resultSession={gameId:'quiz',finished:false};
 assert.equal(ctx.claimTerminalResult('quiz',true),true);

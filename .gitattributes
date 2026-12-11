@@ -1,0 +1,4 @@
+# Keep LF everywhere: the tests match source text with \n-based patterns.
+* text=auto eol=lf
+*.mp3 binary
+*.png binary

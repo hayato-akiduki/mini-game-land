@@ -686,6 +686,13 @@ input::placeholder, textarea::placeholder { color:var(--text2); opacity:.75; }
 .home-view-bar button[aria-selected="true"] { background:var(--accent4); color:#fff; }
 .home-view-panel[hidden], #home-simple[hidden] { display:none; }
 .home-view-title { font-size:20px; margin-bottom:18px; }
+#home-simple:not([hidden]) { display:grid; gap:clamp(20px,4vw,36px); }
+#home-simple > .home-daily-widget, #home-simple > .home-banner { margin-bottom:0; }
+.home-section-title { font-size:clamp(18px,3vw,24px); line-height:1.35; }
+.home-section-head, #home-simple section > .home-section-title { margin-bottom:14px; }
+.home-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.home-section-head .filter-chip { min-height:44px; }
+#home-simple .game-card { border-top:3px solid var(--card-color,var(--border)); }
 #library-page > .page-content { max-width:none; padding:0; background:transparent; border:0; box-shadow:none; }
 .random-home { padding:40px 20px; text-align:center; background:var(--surface); border:1px solid var(--border); border-radius:20px; }
 .random-home-icon { display:block; font-size:56px; margin-bottom:20px; }

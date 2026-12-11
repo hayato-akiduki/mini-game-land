@@ -13,7 +13,7 @@ const DB = {
       bind(...values) {args = values; return query;},
       async first() {return statement.get(...args) || null;},
       async all() {return {results: statement.all(...args)};},
-      async run() {return statement.run(...args);}
+      async run() {const r = statement.run(...args); return {success: true, meta: {changes: r.changes}};}
     };
     return query;
   },
@@ -25,7 +25,7 @@ const DB = {
 };
 const allow = {async limit(){return {success:true};}};
 const deny = {async limit(){return {success:false};}};
-const env = {DB, API_LIMITER:allow, WRITE_LIMITER:allow, SESSION_LIMITER:allow, ASSETS:{async fetch(){return new Response('<html>game</html>');}}};
+const env = {DB, API_LIMITER:allow, WRITE_LIMITER:allow, SESSION_LIMITER:allow, PLAY_LIMITER:allow, ASSETS:{async fetch(){return new Response('<html>game</html>');}}};
 const origin = 'https://game.example';
 function call(path, body, {cookie='', headers={}, environment=env, method='POST'}={}) {
   return worker.fetch(new Request(origin + path, {
@@ -38,6 +38,14 @@ async function check(name, action) {await action(); passed++; console.log('PASS:
 const profile = {playerId:'victim-player', username:'プレイヤー',avatar:'🎮',level:1,totalPoints:0,totalEarnedPoints:0};
 const score = {...profile,gameId:'memory',score:100,won:true,durationMs:10000,rulesVersion:1};
 let cookie, playerId;
+async function play(gameId='memory', options={}) {
+  const response = await call('/api/play', {gameId}, {cookie, ...options});
+  assert.equal(response.status, 201);
+  return (await response.json()).playId;
+}
+async function submit(body, options={}) {
+  return call('/api/scores', {...body, playId: await play(body.gameId)}, {cookie, ...options});
+}
 await check('unauthenticated writes rejected',async()=>assert.equal((await call('/api/profile',profile)).status,401));
 await check('cross-origin and missing Origin rejected',async()=>{
   for(const value of ['https://evil.example','null','']) assert.equal((await call('/api/session',{}, {headers:{Origin:value}})).status,403);
@@ -63,7 +71,7 @@ await check('public player ID cannot select another profile',async()=>{
   assert.equal(sqlite.prepare('SELECT username FROM player_profiles WHERE player_id = ?').get(playerId).username,profile.username);
 });
 await check('valid score belongs to authenticated identity',async()=>{
-  assert.equal((await call('/api/scores',score,{cookie})).status,201);
+  assert.equal((await submit(score)).status,201);
   assert.equal(sqlite.prepare('SELECT player_id FROM scores').get().player_id,playerId);
 });
 await check('invalid JSON shapes rejected without server error',async()=>{
@@ -76,12 +84,12 @@ await check('actual body byte limit enforced without Content-Length',async()=>{
 await check('incorrect content type rejected',async()=>assert.equal((await call('/api/profile',profile,{cookie,headers:{'Content-Type':'text/plain'}})).status,415));
 await check('numeric coercion and out of range values rejected',async()=>{
   for(const change of [{score:'100'},{score:null},{score:1.1},{score:-1},{score:1e10},{durationMs:-1},{durationMs:'1'},{rulesVersion:1.5},{won:'false'},{level:'1'},{totalPoints:null},{totalEarnedPoints:'123'},{username:'a'.repeat(17)},{username:'<script>'},{username:'a\u0000b'}]) {
-    assert.equal((await call('/api/scores',{...score,...change},{cookie})).status,400,JSON.stringify(change));
+    assert.equal((await submit({...score,...change})).status,400,JSON.stringify(change));
   }
 });
 await check('scores above the per-game cap rejected',async()=>{
-  for(const change of [{gameId:'memory',score:1001},{gameId:'hangman',score:501},{gameId:'reversi',score:5001}]) {
-    assert.equal((await call('/api/scores',{...score,...change},{cookie})).status,400,JSON.stringify(change));
+  for(const change of [{gameId:'quiz',score:104},{gameId:'quiz',score:90},{gameId:'hangman',score:50},{totalPoints:1,totalEarnedPoints:0},{gameId:'memory',score:1001},{gameId:'hangman',score:501},{gameId:'reversi',score:5001},{gameId:'hitblow',score:2001}]) {
+    assert.equal((await submit({...score,...change})).status,400,JSON.stringify(change));
   }
 });
 await check('rankings aggregate recorded game scores and use latest profile',async()=>{
@@ -89,16 +97,63 @@ await check('rankings aggregate recorded game scores and use latest profile',asy
   const response=await call('/api/rankings?gameId=memory&rulesVersion=1',null,{method:'GET'});
   const rows=(await response.json()).rows;
   assert.equal(rows[0].username,'更新'); assert.equal(rows[0].avatar,'🐱'); assert.equal(rows[0].score,100);
-  await call('/api/scores',{...score,username:'更新',avatar:'🐱',gameId:'hangman',score:50},{cookie});
+  assert.equal((await submit({...score,username:'更新',avatar:'🐱',gameId:'hangman',score:60})).status,201);
   const earned=await call('/api/rankings?type=earned',null,{method:'GET'}),top=(await earned.json()).rows.find(row=>row.playerId===playerId);
-  assert.equal(top.totalScore,150);assert.equal(top.username,'更新');
+  assert.equal(top.totalScore,160);assert.equal(top.username,'更新');
+});
+await check('play tokens are required, single-use, and bound to player and game',async()=>{
+  assert.equal((await call('/api/scores',score,{cookie})).status,400,'missing token');
+  assert.equal((await call('/api/scores',{...score,playId:'f'.repeat(32)},{cookie})).status,409,'unknown token');
+  const playId=await play('memory');
+  assert.equal((await call('/api/scores',{...score,gameId:'hangman',score:20,playId},{cookie})).status,409,'other game');
+  assert.equal((await call('/api/scores',{...score,playId},{cookie})).status,201);
+  const before = sqlite.prepare('SELECT * FROM player_profiles WHERE player_id = ?').get(playerId);
+  assert.equal((await call('/api/scores',{...score,level:2,playId},{cookie})).status,409,'replayed token');
+  assert.deepEqual(sqlite.prepare('SELECT * FROM player_profiles WHERE player_id = ?').get(playerId), before);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM scores WHERE game_id = ?').get('memory').n,2);
+  const old=await play('memory');
+  sqlite.prepare('UPDATE plays SET started_at = ? WHERE id = ?').run(Date.now()-86400001,old);
+  assert.equal((await call('/api/scores',{...score,playId:old},{cookie})).status,409,'expired token');
+  assert.equal((await call('/api/play',{gameId:'pachinko'},{cookie})).status,400,'removed game');
+  assert.equal((await call('/api/play',{gameId:'memory'})).status,401,'play needs a session');
+});
+await check('stored duration is capped by the time the server saw',async()=>{
+  const playId=await play('reaction');
+  assert.equal((await call('/api/scores',{...score,gameId:'reaction',score:10,durationMs:3600000,playId},{cookie})).status,201);
+  assert.ok(sqlite.prepare('SELECT duration_ms FROM scores WHERE game_id = ?').get('reaction').duration_ms<5000);
+});
+await check('ranking tables keep each best score and a running total',async()=>{
+  assert.equal((await submit({...score,score:40})).status,201);
+  assert.equal((await submit({...score,score:300})).status,201);
+  const rows=(await (await call('/api/rankings?gameId=memory&rulesVersion=1',null,{method:'GET'})).json()).rows;
+  assert.equal(rows.length,1);assert.equal(rows[0].score,300);
+  const total=sqlite.prepare('SELECT SUM(score) AS n FROM scores WHERE player_id = ?').get(playerId).n;
+  const earned=(await (await call('/api/rankings?type=earned',null,{method:'GET'})).json()).rows.find(row=>row.playerId===playerId);
+  assert.equal(earned.totalScore,total);
 });
 await check('rate limits fail closed and return retry information',async()=>{
-  for(const binding of ['API_LIMITER','WRITE_LIMITER','SESSION_LIMITER']) {
-    const response=await call(binding==='SESSION_LIMITER'?'/api/session':'/api/profile',binding==='SESSION_LIMITER'?{}:profile,{cookie,environment:{...env,[binding]:deny}});
+  const target={SESSION_LIMITER:['/api/session',{}],PLAY_LIMITER:['/api/play',{gameId:'memory'}]};
+  for(const binding of ['API_LIMITER','WRITE_LIMITER','SESSION_LIMITER','PLAY_LIMITER']) {
+    const [path,body]=target[binding]||['/api/profile',profile];
+    const response=await call(path,body,{cookie,environment:{...env,[binding]:deny}});
     assert.equal(response.status,429);assert.equal(response.headers.get('Retry-After'),'60');
   }
   assert.equal((await call('/api/profile',profile,{cookie,environment:{...env,WRITE_LIMITER:null}})).status,503);
+});
+await check('point growth allowance is shared between updates',async()=>{
+  const update = points => call('/api/profile',{...profile,totalPoints:points,totalEarnedPoints:points},{cookie});
+  assert.equal((await update(40000)).status,201);
+  assert.equal((await update(60000)).status,422);
+  assert.equal((await submit({...score,totalPoints:60000,totalEarnedPoints:60000})).status,201);
+  assert.equal(sqlite.prepare('SELECT total_points FROM player_profiles WHERE player_id=?').get(playerId).total_points,40000);
+});
+await check('score bursts can retry after the window expires',async()=>{
+  const result={...score,gameId:'pinball',score:10000000};
+  for(let i=0;i<3;i++)assert.equal((await submit(result)).status,201);
+  const body={...result,playId:await play('pinball')};
+  assert.equal((await call('/api/scores',body,{cookie})).status,429);
+  sqlite.prepare("UPDATE scores SET played_at=? WHERE game_id='pinball'").run(new Date(Date.now()-61000).toISOString());
+  assert.equal((await call('/api/scores',body,{cookie})).status,201);
 });
 await check('expired sessions cannot write',async()=>{
   sqlite.prepare('UPDATE player_sessions SET expires_at=0').run();

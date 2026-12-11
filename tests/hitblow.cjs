@@ -45,5 +45,5 @@ for(const len of [3,4]){
   for(const s of guesses){for(const c of s)g.key(c);g.key('Enter');}
   assert.equal(awards.length,before+1);assert.deepEqual(awards.at(-1),['hitblow',0,false]);
 }
-assert.ok(fs.readFileSync(path.join(clientRoot,'..','server','index.js'),'utf8').includes("'hitblow'"),'server accepts hitblow scores');
+assert.ok(fs.readFileSync(path.join(clientRoot,'..','server','games.js'),'utf8').includes('hitblow: '),'server accepts hitblow scores');
 console.log('hitblow ok: judging, secrets, wins in both modes, loss after max tries');

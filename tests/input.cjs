@@ -97,7 +97,7 @@ for(const f of gameFiles){
   assert.ok(!/addEventListener\('mouseover'|addEventListener\('mouseenter'/.test(src),`${f} does not depend on hover`);
 }
 // Real-time games need both: a keyboard control scheme and touch input.
-const REALTIME={breakout:/heldKeys/,shooting:/shootKeys/,aimtrainer:/heldKeys/,pong:/keyDown/,snake:/setDir/,tetris:/tetrisKeyHandler/,runner:/jump/,pinball:/keyState/,fighter:/keys\.left/,gaterunner:/select\(/,fruitmerge:/drop\(\)/,minigolf:/nudge/,pachinko:/shootBall/,whackamole:/KEYS\.indexOf/};
+const REALTIME={breakout:/heldKeys/,shooting:/shootKeys/,aimtrainer:/heldKeys/,pong:/keyDown/,snake:/setDir/,tetris:/tetrisKeyHandler/,runner:/jump/,pinball:/keyState/,fighter:/keys\.left/,gaterunner:/select\(/,fruitmerge:/drop\(\)/,minigolf:/nudge/,whackamole:/KEYS\.indexOf/};
 for(const [id,keyboard] of Object.entries(REALTIME)){
   const src=read(`js/games/${id}.js`);
   assert.ok(keyboard.test(src),`${id} has keyboard controls`);
